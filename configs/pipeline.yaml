@@ -1,0 +1,131 @@
+# Configuración del pipeline de ingesta.
+# `lake_root` se puede sobrescribir con la variable de entorno HOUSING_LAKE_ROOT
+# (por ejemplo s3://mi-bucket/housing en producción).
+lake_root: data
+
+fx:
+  # Tipo de cambio FIX de Banxico. Es un valor único para toda la corrida;
+  # el siguiente paso es usar el FIX del día de cada anuncio (serie SIE SF43718).
+  rates_to_mxn:
+    MXN: 1.0
+    USD: 19.9072
+  as_of: "2026-12-23"
+
+quality:
+  # Superficie plausible (m2). Fuera de rango se marca, no se borra.
+  area_m2_range: [15, 20000]
+  # Precio por m2 plausible en MXN a nivel nacional (renta = mensual).
+  # Solo atrapa errores de captura obvios: un terreno rural puede valer $10/m2.
+  price_m2_range_by_operation:
+    venta: [5, 1000000]
+    renta: [0.5, 10000]
+  # Recuadro de México: detecta coordenadas inválidas o de otro país.
+  bbox: {lat_min: 14.5, lat_max: 32.8, lon_min: -118.5, lon_max: -86.7}
+
+gold:
+  state_codes: ["09"]          # 09 = Ciudad de México (clave INEGI)
+  region_bbox: {lat_min: 19.04, lat_max: 19.60, lon_min: -99.37, lon_max: -98.94}
+  # Rango plausible para la región. Se fijó viendo los percentiles 1-99 de
+  # la primera corrida (venta mediana ~19,000; renta mediana ~156 MXN/m2/mes).
+  # Venta desde 8,000 MXN/m²: por debajo son casi siempre rentas coladas como
+  # venta o precios mal capturados (en CDMX no hay venta residencial tan barata).
+  price_m2_range_by_operation:
+    venta: [8000, 400000]
+    renta: [20, 2500]
+  dedup_coord_decimals: 3      # ~110 m
+  dedup_price_rel_tolerance: 0.02
+
+# Cada fuente declara su adaptador (`kind`), su licencia y opciones propias.
+# license_tag viaja con cada fila hasta gold y el modelo.
+sources:
+  - name: noctivel_portal_a
+    kind: noctivel_portal_a
+    license_tag: noctivel-sample-evaluation-only
+    min_rows: 10000
+    options:
+      repo_id: noctivel-data/mexico-real-estate-portal-a-listings-sample
+      revision: fe8ce8d7592fbe6c3f994579a3a8fbe4449b427a
+
+  - name: noctivel_portal_b
+    kind: noctivel_portal_bcd
+    license_tag: noctivel-sample-evaluation-only
+    min_rows: 10000
+    options:
+      repo_id: noctivel-data/mexico-real-estate-portal-b-listings-sample
+      revision: 151b51f9b15b778fa5a2a5f31d980fa7452f323d
+      quality_flags: [flag_no_price, flag_price_low, flag_price_high, flag_currency_uncertain,
+                      flag_price_sources_disagree, flag_price_removed, flag_area_anomaly,
+                      flag_not_a_listing, flag_repeated_content, flag_empty_record]
+
+  - name: noctivel_portal_c
+    kind: noctivel_portal_bcd
+    license_tag: noctivel-sample-evaluation-only
+    min_rows: 10000
+    options:
+      repo_id: noctivel-data/mexico-real-estate-portal-c-listings-sample
+      revision: 5215d1864de7b5b35f984949bcb5582e1bf9e64c
+      quality_flags: [flag_no_price, flag_price_removed, flag_price_low, flag_price_high,
+                      flag_operation_price_conflict, flag_type_conflict, flag_area_anomaly,
+                      flag_development_page, flag_basic_record, flag_repeated_content]
+
+  - name: noctivel_portal_d
+    kind: noctivel_portal_bcd
+    license_tag: noctivel-sample-evaluation-only
+    min_rows: 10000
+    options:
+      repo_id: noctivel-data/mexico-real-estate-portal-d-listings-sample
+      revision: e74737f392755c94d07ee3e0f3f279bbc27d386f
+      quality_flags: [flag_no_price, flag_price_removed, flag_price_low, flag_price_high,
+                      flag_operation_price_conflict, flag_area_anomaly, flag_area_truncated,
+                      flag_price_in_dollars, flag_repeated_content]
+
+  # Cierres de agencias: precio real pagado (price_kind="closed"), no precio pedido.
+  # Formato de ejemplo en examples/. Cada agencia es una entrada con su column_map.
+  # Requiere contrato de datos y aviso de privacidad de la agencia (LFPDPPP).
+  - name: agencia_ejemplo
+    kind: agency_file
+    license_tag: ejemplo-formato-agencia
+    min_rows: 1
+    options:
+      path: examples/agencia_ejemplo_cierres.csv
+      snapshot: "ejemplo"
+      column_map:
+        source_listing_id: "ID Operacion"
+        operation: "Tipo"
+        property_type: "Tipo Inmueble"
+        price: "Precio de Cierre"
+        currency: "Moneda"
+        area_built_m2: "M2 Construccion"
+        area_land_m2: "M2 Terreno"
+        bedrooms: "Recamaras"
+        bathrooms: "Banos"
+        parking_spaces: "Estacionamientos"
+        municipio: "Alcaldia"
+        colonia: "Colonia"
+        postal_code: "CP"
+        latitude: "Lat"
+        longitude: "Lon"
+        closed_at: "Fecha de Cierre"
+
+# Fuentes de referencia: no traen precios de mercado, aportan contexto por colonia.
+# Gold las une a los anuncios por (alcaldía, colonia) y agrega columnas ref_*.
+reference_sources:
+  - name: catastro_cdmx
+    kind: catastro_zenodo
+    # Catastro público CDMX 2021 (Sec. de Admin. y Finanzas). Copia en Zenodo,
+    # CC-BY 4.0: uso comercial permitido citando la fuente.
+    license_tag: cc-by-4.0-catastro-cdmx-2021
+    options:
+      record_id: "22738799"
+      # Confirmar condiciones del SIGCDMX oficial antes de producción.
+      source_note: "https://doi.org/10.5281/zenodo.22738799"
+
+  - name: indice_shf
+    kind: shf_datos_abiertos
+    # Índice SHF de Precios de la Vivienda (Sociedad Hipotecaria Federal).
+    # Datos abiertos del gobierno federal, base 2017 = 100, trimestral.
+    license_tag: datos-abiertos-mx-shf
+    options:
+      version: "2026T3"
+      url: "https://www.gob.mx/cms/uploads/attachment/file/1115356/Indice_SHF_datos_abiertos_3_trim_2026.xlsx"
+      source_note: "https://www.gob.mx/shf/documentos/90727"

@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cdmx-housing-estimator"
+version = "0.1.0"
+description = "Ingesta, entrenamiento y API para estimar precio por m2 de inmuebles en CDMX."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=3.0",  # el dtype "str" con nulos reales requiere pandas 3
+    "pyarrow>=16",
+    "pandera>=0.20",
+    "fsspec>=2024.6",
+    "huggingface_hub>=0.24",
+    "pyyaml>=6",
+    "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+s3 = ["s3fs>=2024.6"]
+model = ["torch>=2.2", "lightgbm>=4.3", "scikit-learn>=1.4", "joblib>=1.3"]
+api = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
+dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27"]
+
+[project.scripts]
+housing-ingest = "housing_ingestion.cli:main"
+housing-train = "housing_model.train:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/housing_ingestion", "src/housing_model", "src/housing_api"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

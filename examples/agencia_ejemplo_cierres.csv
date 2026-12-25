@@ -1,0 +1,5 @@
+ID Operacion,Tipo,Tipo Inmueble,Precio de Cierre,Moneda,M2 Construccion,M2 Terreno,Recamaras,Banos,Estacionamientos,Alcaldia,Colonia,CP,Lat,Lon,Fecha de Cierre
+EJ-001,Venta,Departamento,5400000,MXN,95,,2,2,1,Benito Juárez,Del Valle Centro,03100,19.38,-99.16,2024-03-15
+EJ-002,Venta,Casa,7200000,MXN,180,160,3,3,2,Coyoacán,Del Carmen,04100,19.34,-99.16,2023-11-02
+EJ-003,Venta,Departamento,3100000,MXN,62,,1,1,1,Cuauhtémoc,Roma Norte,06700,19.41,-99.16,2024-07-20
+EJ-004,Venta,Casa en condominio,9800000,MXN,220,180,3,4,2,Álvaro Obregón,San Ángel,01000,19.34,-99.19,2025-02-10
