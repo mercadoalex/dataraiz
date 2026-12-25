@@ -27,8 +27,10 @@ gold:
   region_bbox: {lat_min: 19.04, lat_max: 19.60, lon_min: -99.37, lon_max: -98.94}
   # Rango plausible para la región. Se fijó viendo los percentiles 1-99 de
   # la primera corrida (venta mediana ~19,000; renta mediana ~156 MXN/m2/mes).
+  # Venta desde 8,000 MXN/m²: por debajo son casi siempre rentas coladas como
+  # venta o precios mal capturados (en CDMX no hay venta residencial tan barata).
   price_m2_range_by_operation:
-    venta: [3000, 400000]
+    venta: [8000, 400000]
     renta: [20, 2500]
   dedup_coord_decimals: 3      # ~110 m
   dedup_price_rel_tolerance: 0.02

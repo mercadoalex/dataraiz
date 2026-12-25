@@ -4,6 +4,18 @@ Una entrada por PR, la más reciente arriba.
 
 ## PR #1 · Pipeline de ingesta genérico (diciembre de 2026)
 
+Entrenamiento del modelo (añadido al mismo PR):
+
+- Paquete `housing_model`: entrena sobre la tabla gold, aparte de la ingesta.
+- Objetivo: log del precio/m² ajustado por SHF. Features: superficie, recámaras,
+  baños, estacionamientos, coordenadas, alcaldía, colonia y valor de suelo.
+- Tres modelos comparados: baseline (mediana por alcaldía), LightGBM y PyTorch con
+  embeddings de colonia/alcaldía (el del spec, hecho bien). Se elige por MAPE 95%.
+- Split estratificado por alcaldía; métricas legibles (MAE, MAPE, MAPE95, R²).
+- Resultado con Noctivel+SHF: gana LightGBM (MAPE95 34.5%, R² 0.35); ~18% de
+  mediana de error en la banda central. El límite es el dato, no el modelo.
+- Comando `housing-train`; dependencias en el extra `[model]`.
+
 Conector de agencias y precios de cierre (añadido al mismo PR):
 
 - Contrato `listings` v1.1: nueva columna `price_kind` (`asking` = precio pedido,

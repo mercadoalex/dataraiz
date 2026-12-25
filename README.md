@@ -2,9 +2,9 @@
 
 Estimación de precio por m² de inmuebles en la Ciudad de México.
 
-Estado actual: **pipeline de ingesta** (bronze → silver → gold). El entrenamiento
-(`train.py`), la API (FastAPI) y el despliegue (Docker, Kubernetes) van después,
-y consumirán la tabla gold.
+Estado actual: **pipeline de ingesta** (bronze → silver → gold) y **entrenamiento**
+(LightGBM y PyTorch sobre gold). La API (FastAPI) y el despliegue (Docker,
+Kubernetes) van después y consumirán el modelo entrenado.
 
 ## Documentación
 
@@ -23,7 +23,8 @@ flowchart LR
     B --> R[("REFERENCE<br/>colonia · trimestre")]
     S --> G[("GOLD<br/>CDMX sin duplicados + ref_*")]
     R --> G
-    G -.-> T["train.py"]
+    G --> M["housing-train<br/>LightGBM · PyTorch"]
+    M -.-> API["API (siguiente)"]
 ```
 
 ## Uso rápido
@@ -46,6 +47,16 @@ pytest && ruff check .
 Los datos se escriben en `data/` (ignorado por git). En producción:
 `HOUSING_LAKE_ROOT=s3://mi-bucket/housing` y `pip install -e ".[s3]"`.
 
+### Entrenar el modelo
+
+```bash
+pip install -e ".[model]"   # torch, lightgbm, scikit-learn
+housing-train --gold data/gold/listings/version=<...>/data.parquet --out models/
+```
+
+Entrena un baseline, LightGBM y PyTorch con embeddings; elige el mejor por MAPE
+recortado y guarda los artefactos y `report.json` en `models/`.
+
 ## Estructura
 
 ```
@@ -59,6 +70,11 @@ src/housing_ingestion/
   gold.py                          filtro de región, reglas regionales, duplicados entre fuentes
   pipeline.py                      orquestación idempotente, manifiestos, unión de referencias
   storage.py                       lake sobre fsspec (local o S3)
+src/housing_model/                 entrenamiento sobre gold
+  data.py                          población y features del modelo
+  lgbm_model.py · torch_model.py   LightGBM y red con embeddings
+  split.py · evaluation.py         split estratificado y métricas
+  train.py                         orquesta, compara y guarda (housing-train)
 examples/                          formato de ejemplo de un archivo de agencia
 orchestration/airflow/dags/        DAG de Airflow 3
 tests/

@@ -265,3 +265,51 @@ flowchart TD
 - **Fechas distintas:** los cierres suelen ser de varios años. El SHF (sección 9)
   los lleva a un trimestre común antes de entrenar.
 - **Ejemplo de formato:** `examples/agencia_ejemplo_cierres.csv` (sin datos reales).
+
+## 11. Entrenamiento del modelo
+
+`housing-train` consume la tabla gold y entrena el estimador de precio por m².
+El objetivo es `ref_price_m2_mxn_base` (precio ajustado por SHF al trimestre base),
+en escala logarítmica. Vive en el paquete `housing_model`, aparte de la ingesta.
+
+```mermaid
+flowchart TD
+    G[("GOLD")] --> POP["población: venta, casa/depto,<br/>qc_ok, sin duplicados"]
+    POP --> FE["features: superficie, recámaras,<br/>baños, coordenadas, alcaldía,<br/>colonia, valor de suelo"]
+    FE --> SP["split estratificado por alcaldía<br/>train / val / test"]
+    SP --> B["baseline:<br/>mediana por alcaldía y tipo"]
+    SP --> L["LightGBM<br/>(maneja nulos y categóricas)"]
+    SP --> T["PyTorch con embeddings<br/>de colonia y alcaldía"]
+    B --> CMP{"comparar por<br/>MAPE recortado (95%)"}
+    L --> CMP
+    T --> CMP
+    CMP --> OUT["guardar mejor modelo<br/>+ report.json"]
+```
+
+**Decisiones:**
+
+| Tema | Decisión | Por qué |
+|---|---|---|
+| Objetivo | `log(precio/m²)` ajustado por SHF | El precio tiene cola larga; en log importa el error relativo. El ajuste por SHF hace comparables precios de años distintos. |
+| Modelos | LightGBM (baseline) y PyTorch con embeddings | LightGBM suele ganar en tablas chicas; la red es la del spec, hecha bien (embeddings, no enteros). Se elige el mejor por datos, no por preferencia. |
+| Categóricas | LightGBM nativo; PyTorch con `nn.Embedding` | Tratar la colonia como un entero (Condesa=12) no tiene sentido; el embedding aprende su posición. |
+| Métrica de decisión | MAPE recortado al 95% | El MAPE simple lo dominan unos pocos anuncios con datos erróneos; el recortado refleja el grueso del mercado. |
+| Split | Estratificado por alcaldía | Que el test cubra toda la ciudad, no solo colonias caras. |
+
+**Resultado medido** (4 muestras de Noctivel + SHF, 2,079 ventas, test de 312):
+
+| Modelo | MAE | MAPE | MAPE95 | mediana APE | R²(log) |
+|---|---|---|---|---|---|
+| baseline (mediana) | 19,859 | 68.7% | 47.3% | 32.0% | 0.07 |
+| **LightGBM** | **16,733** | **49.9%** | **34.5%** | **29.7%** | **0.35** |
+| PyTorch | 32,914 | 83.5% | 47.0% | 39.8% | −0.29 |
+
+Gana **LightGBM**. En la banda central del mercado ($30,000–60,000/m²) la mediana de
+error baja a ~18%. Variables más influyentes: coordenadas, superficie y alcaldía.
+
+**Límite actual: los datos, no el modelo.** Los peores errores son anuncios con
+precio o superficie mal capturados (un depto de 2,700 m², una casa en Polanco a
+$11,000/m²). El pipeline ya sube el umbral de venta a $8,000/m², pero la mejora
+grande vendrá de precios de cierre de agencias (datos reales) y de más volumen, no
+de afinar el modelo. PyTorch necesita más filas que las 2,000 actuales para superar
+a LightGBM.
