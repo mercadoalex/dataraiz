@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import pandera.pandas as pa
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"
 
 OPERATIONS = ["venta", "renta", "renta_temporal", "traspaso", "venta_renta", "desconocida"]
+# Tipo de precio: "asking" = pedido (anuncios), "closed" = de cierre (CRM de agencias).
+# El de cierre es el precio real pagado; para el modelo es el dato de mayor valor.
+PRICE_KINDS = ["asking", "closed"]
 PROPERTY_TYPES = [
     "departamento",
     "casa",
@@ -39,6 +42,7 @@ SOURCE_COLUMNS: dict[str, str] = {
     "property_type": "str",
     "property_type_raw": "str",
     "price": "float64",
+    "price_kind": "str",
     "currency": "str",
     "area_built_m2": "float64",
     "area_land_m2": "float64",
@@ -93,6 +97,7 @@ SILVER_SCHEMA = pa.DataFrameSchema(
         "property_type": pa.Column(str, pa.Check.isin(PROPERTY_TYPES)),
         "property_type_raw": _nullable_str(),
         "price": pa.Column(float, pa.Check.ge(0), nullable=True),
+        "price_kind": pa.Column(str, pa.Check.isin(PRICE_KINDS)),
         "currency": _nullable_str(),
         "area_built_m2": pa.Column(float, pa.Check.ge(0), nullable=True),
         "area_land_m2": pa.Column(float, pa.Check.ge(0), nullable=True),

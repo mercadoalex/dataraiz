@@ -16,10 +16,11 @@ y consumirán la tabla gold.
 
 ```mermaid
 flowchart LR
-    F["Fuentes de anuncios"] --> B[("BRONZE")]
-    C["Catastro (referencia)"] --> B
+    P["Portales<br/>precio pedido"] --> B[("BRONZE")]
+    A["Agencias (CRM)<br/>precio de cierre"] --> B
+    C["Catastro + SHF<br/>referencia"] --> B
     B --> S[("SILVER<br/>contrato común")]
-    B --> R[("REFERENCE<br/>por colonia")]
+    B --> R[("REFERENCE<br/>colonia · trimestre")]
     S --> G[("GOLD<br/>CDMX sin duplicados + ref_*")]
     R --> G
     G -.-> T["train.py"]
@@ -51,13 +52,14 @@ Los datos se escriben en `data/` (ignorado por git). En producción:
 configs/pipeline.yaml              fuentes, umbrales de calidad, tipo de cambio, región
 src/housing_ingestion/
   contract.py                      contrato canónico `listings` (Pandera)
-  sources/                         un adaptador por fuente de anuncios (interfaz en base.py)
-  reference/                       fuentes de referencia (catastro); tablas por colonia
+  sources/                         adaptadores de anuncios: noctivel.py, agency.py (CRM)
+  reference/                       fuentes de referencia: catastro.py, shf.py
   normalize.py                     catálogos: operación, tipo, estados INEGI, clave de colonia
   quality.py                       reglas de calidad nacionales (banderas qc_*)
   gold.py                          filtro de región, reglas regionales, duplicados entre fuentes
   pipeline.py                      orquestación idempotente, manifiestos, unión de referencias
   storage.py                       lake sobre fsspec (local o S3)
+examples/                          formato de ejemplo de un archivo de agencia
 orchestration/airflow/dags/        DAG de Airflow 3
 tests/
 ```

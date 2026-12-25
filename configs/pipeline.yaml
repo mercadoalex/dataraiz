@@ -77,6 +77,34 @@ sources:
                       flag_operation_price_conflict, flag_area_anomaly, flag_area_truncated,
                       flag_price_in_dollars, flag_repeated_content]
 
+  # Cierres de agencias: precio real pagado (price_kind="closed"), no precio pedido.
+  # Formato de ejemplo en examples/. Cada agencia es una entrada con su column_map.
+  # Requiere contrato de datos y aviso de privacidad de la agencia (LFPDPPP).
+  - name: agencia_ejemplo
+    kind: agency_file
+    license_tag: ejemplo-formato-agencia
+    min_rows: 1
+    options:
+      path: examples/agencia_ejemplo_cierres.csv
+      snapshot: "ejemplo"
+      column_map:
+        source_listing_id: "ID Operacion"
+        operation: "Tipo"
+        property_type: "Tipo Inmueble"
+        price: "Precio de Cierre"
+        currency: "Moneda"
+        area_built_m2: "M2 Construccion"
+        area_land_m2: "M2 Terreno"
+        bedrooms: "Recamaras"
+        bathrooms: "Banos"
+        parking_spaces: "Estacionamientos"
+        municipio: "Alcaldia"
+        colonia: "Colonia"
+        postal_code: "CP"
+        latitude: "Lat"
+        longitude: "Lon"
+        closed_at: "Fecha de Cierre"
+
 # Fuentes de referencia: no traen precios de mercado, aportan contexto por colonia.
 # Gold las une a los anuncios por (alcaldía, colonia) y agrega columnas ref_*.
 reference_sources:

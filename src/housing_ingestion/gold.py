@@ -61,8 +61,11 @@ def mark_cross_source_duplicates(df: pd.DataFrame, cfg: GoldConfig) -> pd.DataFr
 
     d = cfg.dedup_coord_decimals
     cand = out.loc[complete].copy()
+    # price_kind entra en la clave: un cierre (precio pagado) nunca es duplicado de
+    # un anuncio (precio pedido); son datos distintos del mismo inmueble.
     cand["_key"] = (
-        cand["operation"]
+        cand["price_kind"]
+        + "|" + cand["operation"]
         + "|" + cand["property_type"]
         + "|" + cand["latitude"].round(d).astype("str")
         + "|" + cand["longitude"].round(d).astype("str")

@@ -45,13 +45,13 @@ data/gold/listings/_LATEST                              (versión vigente)
 | Reproducibilidad | Revisión de Hugging Face fijada a un commit; `sha256` en manifiestos | Rama `main`: los datos cambian bajo tus pies. |
 | Licencias | `license_tag` en cada fila hasta gold | Llevarlo en un documento aparte: se pierde. |
 
-## Contrato `listings` v1.0
+## Contrato `listings` v1.1
 
 Definido en `src/housing_ingestion/contract.py`. Resumen:
 
 - **Identidad**: `listing_uid` (hash de fuente + id de origen, estable entre corridas), `source`, `source_listing_id`, `snapshot_id`.
 - **Inmueble**: `operation` (venta, renta, renta_temporal, traspaso, venta_renta, desconocida), `property_type` (departamento, casa, terreno, oficina, local, bodega_industrial, edificio, otro, desconocido), `property_type_raw`, superficies, recámaras, baños, estacionamientos.
-- **Precio**: `price` y `currency` tal como se publicaron; `price_mxn` y `price_m2_mxn` calculados. En terrenos, el m² es de terreno; en el resto, de construcción.
+- **Precio**: `price` y `currency` tal como se publicaron; `price_mxn` y `price_m2_mxn` calculados. En terrenos, el m² es de terreno; en el resto, de construcción. `price_kind` distingue `asking` (precio pedido, anuncios) de `closed` (precio pagado, cierres de agencias).
 - **Ubicación**: coordenadas, `state_code` y `municipio_code` (claves INEGI), `municipio`, `colonia`, `colonia_key` (mayúsculas sin acentos, para unir), `postal_code`.
 - **Tiempo**: `first_seen_at`, `collected_at` en UTC. Fechas sin zona se interpretan en hora de CDMX.
 - **Calidad**: `source_quality_ok` (veredicto de la fuente) y `qc_*` (veredicto propio, igual para todas).

@@ -69,6 +69,9 @@ class Source(ABC):
                 out[column] = pd.Series(index=df.index, dtype=dtype)
         out["source"] = self.name
         out["license_tag"] = self.config.license_tag
+        # Por defecto, las fuentes publican precios pedidos; una fuente de cierres
+        # (CRM de agencias) sobrescribe price_kind con "closed".
+        out["price_kind"] = out["price_kind"].fillna("asking").astype("str")
         return out.reset_index(drop=True)
 
 

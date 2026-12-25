@@ -4,6 +4,19 @@ Una entrada por PR, la más reciente arriba.
 
 ## PR #1 · Pipeline de ingesta genérico (diciembre de 2026)
 
+Conector de agencias y precios de cierre (añadido al mismo PR):
+
+- Contrato `listings` v1.1: nueva columna `price_kind` (`asking` = precio pedido,
+  `closed` = precio de cierre). Cambio compatible; las fuentes existentes usan
+  `asking` por defecto.
+- Adaptador `agency_file`: lee CSV o Excel del CRM de una agencia y mapea sus
+  columnas al contrato según el YAML. Una agencia nueva es una entrada, sin código.
+- Los cierres entran a gold con `price_kind="closed"`. Entra en la clave de
+  deduplicación: un cierre nunca es duplicado de un anuncio del mismo inmueble.
+- LFPDPPP: columnas con datos personales del comprador o asesor se quedan en bronze.
+- `examples/agencia_ejemplo_cierres.csv`: formato de referencia, sin datos reales.
+- Es la primera fuente propia con precio real pagado, la base de un modelo vendible.
+
 Capa de referencia: catastro e índice SHF (añadido al mismo PR):
 
 - Nueva capa `reference`: tablas que enriquecen los anuncios sin ser anuncios.

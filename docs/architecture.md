@@ -11,16 +11,16 @@ formato y las mismas reglas.
 
 ```mermaid
 flowchart LR
-    subgraph F["Fuentes"]
-        HF_A["Noctivel portal A<br/>Hugging Face"]
-        HF_BCD["Noctivel portales B, C, D<br/>Hugging Face"]
-        FUT["Futuras: CRM de agencias,<br/>otros portales"]
+    subgraph F["Fuentes de anuncios"]
+        HF_A["Noctivel portal A<br/>precio pedido"]
+        HF_BCD["Noctivel portales B, C, D<br/>precio pedido"]
+        AG["CRM de agencias<br/>precio de cierre (CSV/Excel)"]
     end
 
     subgraph AD["Adaptadores · sources/"]
         A_A["NoctivelPortalA"]
         A_BCD["NoctivelPortalBCD"]
-        A_FUT["Nueva subclase de Source"]
+        A_AG["AgencyFile<br/>mapeo de columnas en YAML"]
     end
 
     subgraph REF_S["Referencia · reference/"]
@@ -30,7 +30,7 @@ flowchart LR
 
     subgraph LAKE["Data lake · disco local o S3"]
         BR[("BRONZE<br/>archivos originales<br/>+ sha256")]
-        SI[("SILVER<br/>contrato listings v1.0<br/>una partición por fuente")]
+        SI[("SILVER<br/>contrato listings v1.1<br/>una partición por fuente")]
         REF[("REFERENCE<br/>catastro por colonia<br/>SHF por trimestre")]
         GO[("GOLD<br/>solo CDMX, todas las fuentes<br/>duplicados marcados + ref_*")]
     end
@@ -39,10 +39,10 @@ flowchart LR
 
     HF_A --> A_A
     HF_BCD --> A_BCD
-    FUT -.-> A_FUT
+    AG --> A_AG
     A_A -- "extract" --> BR
     A_BCD -- "extract" --> BR
-    A_FUT -.-> BR
+    A_AG -- "extract" --> BR
     R_CAT -- "extract" --> BR
     R_SHF -- "extract" --> BR
     BR -- "transform + calidad nacional<br/>+ validación Pandera" --> SI
@@ -144,7 +144,7 @@ flowchart TD
     DAG["DAG de Airflow"] --> PIPE
     PIPE["pipeline.py<br/>ingest_source · ingest_reference · build_gold"]
     PIPE --> CONF["config.py<br/>lee el YAML"]
-    PIPE --> SRC["sources/<br/>base.py · noctivel.py"]
+    PIPE --> SRC["sources/<br/>base.py · noctivel.py · agency.py"]
     PIPE --> REF["reference/<br/>base.py · catastro.py · shf.py"]
     PIPE --> QUAL["quality.py"]
     PIPE --> GOLD["gold.py"]
@@ -176,7 +176,7 @@ data/
 │   ├── sample.parquet, LICENSE.txt, data_dictionary.csv, README.md
 │   └── _manifest.json          sha256 de cada archivo
 ├── silver/listings/source={fuente}/snapshot={id}/
-│   ├── data.parquet            contrato listings v1.0
+│   ├── data.parquet            contrato listings v1.1
 │   └── _manifest.json          conteos, banderas, tipo de cambio, licencia
 ├── reference/{fuente}/snapshot={id}/
 │   ├── data.parquet            una fila por (alcaldía, colonia)
@@ -237,3 +237,31 @@ flowchart TD
 - **Para qué:** resuelve que las fuentes mezclen años. Cuando entren cierres de agencias
   de 2023 o 2024, se normalizan todos al mismo trimestre antes de entrenar.
 - **Columnas en gold:** `ref_shf_factor`, `ref_price_m2_mxn_base`, `ref_shf_base_periodo`.
+
+## 10. Conector de agencias (precios de cierre)
+
+Los anuncios dicen el precio **pedido**; el CRM de una agencia tiene el precio
+**pagado**. Ese es el dato de mayor valor para el modelo, y es una fuente propia
+(no depende de portales). El adaptador `AgencyFile` lee un CSV o Excel y mapea sus
+columnas al contrato según el YAML, así que una agencia nueva es una entrada de
+configuración, sin programar.
+
+```mermaid
+flowchart TD
+    X["CSV/Excel del CRM<br/>columnas con nombres propios"] --> MAP["column_map (YAML):<br/>'Precio de Cierre' -> price<br/>'Alcaldia' -> municipio ..."]
+    MAP --> V{"¿Mapeo válido?<br/>campos requeridos presentes"}
+    V -- "No" --> STOP(["error, no se escribe"])
+    V -- "Sí" --> T["transform: normalizar,<br/>price_kind = closed<br/>descartar columnas no mapeadas"]
+    T --> SI[("SILVER<br/>igual que cualquier anuncio,<br/>con price_kind = closed")]
+    SI --> GO[("GOLD")]
+```
+
+- **`price_kind`:** el contrato (v1.1) distingue `asking` (anuncios) de `closed`
+  (cierres). Entra en la clave de deduplicación: un cierre nunca se marca como
+  duplicado de un anuncio del mismo inmueble, porque son datos distintos.
+- **LFPDPPP:** el contrato es una lista blanca. Nombre, teléfono o correo del
+  comprador o del asesor que vengan en el archivo se quedan en bronze y no llegan a
+  silver. El `column_map` solo puede apuntar a campos del contrato.
+- **Fechas distintas:** los cierres suelen ser de varios años. El SHF (sección 9)
+  los lleva a un trimestre común antes de entrenar.
+- **Ejemplo de formato:** `examples/agencia_ejemplo_cierres.csv` (sin datos reales).
