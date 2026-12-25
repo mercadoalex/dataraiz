@@ -25,12 +25,13 @@ flowchart LR
 
     subgraph REF_S["Referencia · reference/"]
         R_CAT["CatastroZenodo<br/>catastro CDMX 2021"]
+        R_SHF["ShfDatosAbiertos<br/>índice SHF trimestral"]
     end
 
     subgraph LAKE["Data lake · disco local o S3"]
         BR[("BRONZE<br/>archivos originales<br/>+ sha256")]
         SI[("SILVER<br/>contrato listings v1.0<br/>una partición por fuente")]
-        REF[("REFERENCE<br/>tabla por colonia<br/>valor de suelo, antigüedad")]
+        REF[("REFERENCE<br/>catastro por colonia<br/>SHF por trimestre")]
         GO[("GOLD<br/>solo CDMX, todas las fuentes<br/>duplicados marcados + ref_*")]
     end
 
@@ -43,10 +44,11 @@ flowchart LR
     A_BCD -- "extract" --> BR
     A_FUT -.-> BR
     R_CAT -- "extract" --> BR
+    R_SHF -- "extract" --> BR
     BR -- "transform + calidad nacional<br/>+ validación Pandera" --> SI
-    BR -- "agregar por colonia" --> REF
+    BR -- "agregar por colonia / trimestre" --> REF
     SI -- "filtro región + calidad CDMX<br/>+ duplicados entre fuentes" --> GO
-    REF -- "unir por (alcaldía, colonia)" --> GO
+    REF -- "unir por colonia y por fecha" --> GO
     GO -. "duplicate_of vacío y qc_ok" .-> TR
 ```
 
@@ -143,7 +145,7 @@ flowchart TD
     PIPE["pipeline.py<br/>ingest_source · ingest_reference · build_gold"]
     PIPE --> CONF["config.py<br/>lee el YAML"]
     PIPE --> SRC["sources/<br/>base.py · noctivel.py"]
-    PIPE --> REF["reference/<br/>base.py · catastro.py"]
+    PIPE --> REF["reference/<br/>base.py · catastro.py · shf.py"]
     PIPE --> QUAL["quality.py"]
     PIPE --> GOLD["gold.py"]
     PIPE --> CON["contract.py<br/>esquema Pandera"]
@@ -211,3 +213,27 @@ flowchart TD
   los departamentos, suficiente para ser una variable útil.
 - **No bloquea gold:** si no hay referencia en el lake, gold se construye igual, sin
   las columnas `ref_*`.
+
+## 9. Capa de referencia: índice SHF
+
+El Índice SHF ajusta precios de distintas fechas a un trimestre común. Dos precios
+no son comparables si son de años distintos, aunque el inmueble sea igual, porque el
+mercado se movió. Se une a cada anuncio por el trimestre de `collected_at`.
+
+```mermaid
+flowchart TD
+    X["gob.mx: Excel datos abiertos<br/>base 2017=100 · trimestral · desde 2005"] --> E["extract a bronze"]
+    E --> SEL["seleccionar series de CDMX:<br/>estado, 5 alcaldías, ZM Valle de México"]
+    SEL --> F["factor_a_base = indice[base] / indice[periodo]<br/>base = trimestre más reciente"]
+    F --> W[("REFERENCE<br/>por (ámbito, año, trimestre)")]
+    W -- "unir por trimestre<br/>de collected_at" --> G[("GOLD<br/>+ ref_shf_factor<br/>+ ref_price_m2_mxn_base")]
+```
+
+- **Fórmula:** `precio_ajustado = precio * indice[trimestre_base] / indice[trimestre_del_dato]`.
+  Un precio de 2022Q2 se multiplica por **1.3033** para llevarlo a 2026Q3.
+- **Ámbito usado:** el estado "Ciudad de México" (serie completa 2005–2026, base 2017=100).
+  Se guardan también las 5 alcaldías con serie propia (Benito Juárez, Cuauhtémoc,
+  Gustavo A. Madero, Iztapalapa, Miguel Hidalgo) y la ZM Valle de México como respaldo.
+- **Para qué:** resuelve que las fuentes mezclen años. Cuando entren cierres de agencias
+  de 2023 o 2024, se normalizan todos al mismo trimestre antes de entrenar.
+- **Columnas en gold:** `ref_shf_factor`, `ref_price_m2_mxn_base`, `ref_shf_base_periodo`.

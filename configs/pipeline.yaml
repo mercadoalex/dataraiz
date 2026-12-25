@@ -89,3 +89,13 @@ reference_sources:
       record_id: "22738799"
       # Confirmar condiciones del SIGCDMX oficial antes de producción.
       source_note: "https://doi.org/10.5281/zenodo.22738799"
+
+  - name: indice_shf
+    kind: shf_datos_abiertos
+    # Índice SHF de Precios de la Vivienda (Sociedad Hipotecaria Federal).
+    # Datos abiertos del gobierno federal, base 2017 = 100, trimestral.
+    license_tag: datos-abiertos-mx-shf
+    options:
+      version: "2026T3"
+      url: "https://www.gob.mx/cms/uploads/attachment/file/1115356/Indice_SHF_datos_abiertos_3_trim_2026.xlsx"
+      source_note: "https://www.gob.mx/shf/documentos/90727"

@@ -144,6 +144,9 @@ que el modelo usa como variables y que cubre colonias sin anuncios. Van en
 propio esquema, separado del contrato `listings`. Gold las une al final por
 `(alcaldía, colonia)` y agrega columnas `ref_*`; no bloquean gold si faltan.
 
+Hay dos fuentes de referencia: **catastro** (contexto por colonia) e **índice SHF**
+(factor para comparar precios de distintas fechas). Gold las despacha por sus columnas.
+
 ### Catastro CDMX 2021
 
 | Tema | Decisión | Por qué |
@@ -160,10 +163,26 @@ el precio por m² de los departamentos. Útil como variable, no como valuación.
 **Limpieza antes de agregar:** se descartan valores de suelo fuera de 50–200,000
 MXN/m²; año fuera de 1900–2024 y superficies no positivas pasan a nulo.
 
+### Índice SHF
+
+| Tema | Decisión | Por qué |
+|---|---|---|
+| Fuente | Excel de datos abiertos en gob.mx (SHF) | Dato público federal, base 2017=100, trimestral desde 2005. Un solo archivo con toda la serie. |
+| Ámbito para CDMX | Estado "Ciudad de México" | Serie completa (87 trimestres). Se guardan también 5 alcaldías con serie propia y la ZM Valle de México como respaldo. |
+| Qué calcula | `factor_a_base` hacia el trimestre más reciente | `precio * indice[base] / indice[periodo]`. Ejemplo medido: 2022Q2 → 2026Q3 = **1.3033**. |
+| Unión | Por trimestre de `collected_at` | El índice es trimestral; el trimestre sale de la fecha de recolección del anuncio. |
+
+Resuelve el problema original ("el dataset es de 2022"): un precio viejo se trae a
+valores de hoy antes de entrenar, en vez de descartarlo. Columnas en gold:
+`ref_shf_factor`, `ref_price_m2_mxn_base`, `ref_shf_base_periodo`.
+
+**Limitación:** el índice mide la variación del mercado hipotecario por zona, no por
+colonia. Ajusta por fecha, no corrige diferencias finas de ubicación.
+
 ## Siguientes pasos
 
 1. **Tipo de cambio por fecha**: usar el FIX de Banxico del día de cada anuncio (serie SIE SF43718) en vez de un valor único.
-2. **Más referencia**: Índice SHF (actualizar precios viejos a hoy) e INEGI (cercanía a metro, nivel socioeconómico por manzana). Mismo patrón que el catastro.
+2. **Más referencia**: INEGI (cercanía a metro, nivel socioeconómico por manzana), mismo patrón que el catastro. El índice SHF ya está integrado.
 3. **Unión por coordenadas**: para anuncios cuya colonia no cruza por nombre, caer al predio catastral más cercano por lat/lon.
 4. **Conector genérico de archivos** para exportaciones de CRM de agencias, con el mapeo de columnas en YAML. Es la vía a datos propios con precios de cierre.
 5. **Infraestructura**: bucket S3 con versionado, MWAA o Airflow en EKS, alertas cuando falle una corrida o caiga el volumen.

@@ -36,7 +36,7 @@ housing-ingest --config configs/pipeline.yaml all
 
 # Solo una fuente / solo una referencia / solo gold
 housing-ingest ingest --source noctivel_portal_a
-housing-ingest reference --source catastro_cdmx
+housing-ingest reference --source catastro_cdmx   # o indice_shf
 housing-ingest gold
 
 pytest && ruff check .
@@ -62,9 +62,10 @@ orchestration/airflow/dags/        DAG de Airflow 3
 tests/
 ```
 
-Fuentes de **anuncios** (con precio) y de **referencia** (contexto por colonia, como
-el catastro) se configuran por separado en el YAML. Las de referencia no traen
-precios; gold las une a los anuncios y agrega columnas `ref_*`.
+Fuentes de **anuncios** (con precio) y de **referencia** se configuran por separado
+en el YAML. Las de referencia no traen precios de mercado: el **catastro** aporta
+contexto por colonia y el **índice SHF** un factor para comparar precios de distintas
+fechas. Gold las une a los anuncios y agrega columnas `ref_*`.
 
 ## Licencia de los datos
 

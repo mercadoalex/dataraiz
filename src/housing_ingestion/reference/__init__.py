@@ -5,7 +5,7 @@ mercado. Aportan contexto por colonia (valor del suelo, antigüedad, etc.) que e
 modelo usa como variables y que cubre colonias donde no hay anuncios.
 """
 
-from housing_ingestion.reference import catastro  # noqa: F401  (registra el adaptador)
+from housing_ingestion.reference import catastro, shf  # noqa: F401  (registra los adaptadores)
 from housing_ingestion.reference.base import (
     ReferenceSource,
     build_reference_source,

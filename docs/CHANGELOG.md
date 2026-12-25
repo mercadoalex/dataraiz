@@ -4,20 +4,20 @@ Una entrada por PR, la más reciente arriba.
 
 ## PR #1 · Pipeline de ingesta genérico (diciembre de 2026)
 
-Capa de referencia y catastro (añadido al mismo PR):
+Capa de referencia: catastro e índice SHF (añadido al mismo PR):
 
-- Nueva capa `reference`: tablas por colonia que enriquecen los anuncios sin ser
-  anuncios. Interfaz `ReferenceSource` y esquema propio, separados del contrato `listings`.
-- Adaptador `catastro_zenodo`: descarga el catastro CDMX 2021 (CC-BY 4.0, Zenodo),
-  limpia y agrega ~2.3M predios a ~26,000 filas por (alcaldía, colonia).
-- `gold` une el catastro por (alcaldía, colonia) y agrega `ref_vus_median_mxn_m2` y
-  `ref_anio_construccion_median`. Cobertura 91% de las ventas limpias; el valor de
-  suelo correlaciona 0.42 con el precio por m² de los departamentos.
-- `colonia_key` ahora expande abreviaturas ("AMPL." → "AMPLIACION") para unir
-  nombres de colonia escritos distinto entre catastro y anuncios.
-- Comandos nuevos: `housing-ingest reference`; `all` ahora incluye las referencias.
-- Reduce la dependencia de Noctivel: el catastro es una fuente propia, legal y de
-  cobertura total en CDMX.
+- Nueva capa `reference`: tablas que enriquecen los anuncios sin ser anuncios.
+  Interfaz `ReferenceSource` y esquema propio, separados del contrato `listings`.
+- Adaptador `catastro_zenodo`: catastro CDMX 2021 (CC-BY 4.0, Zenodo), ~2.3M predios
+  a ~26,000 filas por (alcaldía, colonia). Gold agrega `ref_vus_median_mxn_m2` y
+  `ref_anio_construccion_median`. Cobertura 91%; correlación 0.42 con el precio/m².
+- Adaptador `shf_datos_abiertos`: índice SHF trimestral (datos abiertos federales,
+  base 2017=100). Gold agrega `ref_shf_factor` y `ref_price_m2_mxn_base` para llevar
+  precios de cualquier fecha a un trimestre común. Factor 2022Q2→2026Q3 = 1.3033.
+- `colonia_key` ahora expande abreviaturas ("AMPL." → "AMPLIACION").
+- Comandos nuevos: `housing-ingest reference`; `all` incluye las referencias.
+- Reduce la dependencia de Noctivel: catastro y SHF son fuentes propias y legales;
+  el SHF resuelve además lo de "el dataset es de 2022".
 
 Base del pipeline:
 

@@ -15,6 +15,7 @@ dependencies = [
     "fsspec>=2024.6",
     "huggingface_hub>=0.24",
     "pyyaml>=6",
+    "openpyxl>=3.1",
 ]
 
 [project.optional-dependencies]

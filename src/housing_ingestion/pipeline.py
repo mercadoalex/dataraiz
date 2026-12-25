@@ -114,46 +114,89 @@ def ingest_source(
     return summary
 
 
+def _attach_catastro(df: pd.DataFrame, ref: pd.DataFrame) -> float:
+    """Une el catastro por (alcaldía, colonia) y agrega columnas ref_* al vuelo."""
+    from housing_ingestion import normalize as nz
+
+    ref = ref.rename(
+        columns={
+            "vus_median_mxn_m2": "ref_vus_median_mxn_m2",
+            "anio_construccion_median": "ref_anio_construccion_median",
+        }
+    )
+    ref_join = ref[
+        ["municipio", "colonia_key", "ref_vus_median_mxn_m2", "ref_anio_construccion_median"]
+    ].copy()
+    ref_join["_muni_key"] = ref_join["municipio"].map(nz.text_key)
+    ref_join = ref_join.drop(columns="municipio")
+    merged = df.assign(_muni_key=df["municipio"].map(nz.text_key)).merge(
+        ref_join, on=["_muni_key", "colonia_key"], how="left"
+    )
+    for col in ["ref_vus_median_mxn_m2", "ref_anio_construccion_median"]:
+        df[col] = merged[col].to_numpy()
+    unique_qc = df["duplicate_of"].isna() & df["qc_ok"]
+    if not unique_qc.any():
+        return 0.0
+    return float(df.loc[unique_qc, "ref_vus_median_mxn_m2"].notna().mean())
+
+
+def _attach_shf(df: pd.DataFrame, idx: pd.DataFrame) -> tuple[float, str]:
+    """Agrega el factor de actualización y el precio por m² ajustado al trimestre base.
+
+    Une por (ámbito = estado CDMX, año, trimestre del anuncio). El trimestre sale de
+    `collected_at`. Añade `ref_shf_factor`, `ref_price_m2_mxn_base` y la fecha base.
+    """
+    state = idx[idx["scope_level"] == "estado"]
+    base_periodo = state["base_periodo"].iloc[0] if len(state) else ""
+    factor_by_period = dict(zip(state["periodo"], state["factor_a_base"], strict=True))
+
+    collected = pd.to_datetime(df["collected_at"], utc=True)
+    quarter = collected.dt.quarter
+    year = collected.dt.year
+    periodo = year.astype("Int64").astype("str") + "Q" + quarter.astype("Int64").astype("str")
+    df["ref_shf_factor"] = periodo.map(factor_by_period).astype("float64")
+    df["ref_price_m2_mxn_base"] = (df["price_m2_mxn"] * df["ref_shf_factor"]).astype("float64")
+    df["ref_shf_base_periodo"] = base_periodo
+
+    unique_qc = df["duplicate_of"].isna() & df["qc_ok"]
+    coverage = float(df.loc[unique_qc, "ref_shf_factor"].notna().mean()) if unique_qc.any() else 0.0
+    return coverage, base_periodo
+
+
 def _attach_references(lake: Lake, cfg: PipelineConfig, df: pd.DataFrame) -> dict[str, Any]:
     """Une al vuelo las tablas de referencia disponibles en el lake.
 
-    Por ahora solo catastro: agrega columnas `ref_*` por (municipio, colonia) y
-    reporta la cobertura. No bloquea gold: si no hay referencia, no agrega nada.
+    Despacha por el tipo de referencia según sus columnas: catastro (valor de suelo
+    por colonia) o SHF (factor de actualización por trimestre). No bloquea gold: si
+    una referencia no está en el lake, simplemente no agrega sus columnas.
     """
-    from housing_ingestion import normalize as nz
-
     report: dict[str, Any] = {}
     for name in cfg.reference_sources:
         snapshot = lake.latest_reference_snapshot(name)
         if snapshot is None:
             continue
         ref = lake.read_parquet(f"{lake.reference_dir(name, snapshot)}/data.parquet")
-        ref = ref.rename(
-            columns={
-                "vus_median_mxn_m2": "ref_vus_median_mxn_m2",
-                "anio_construccion_median": "ref_anio_construccion_median",
+        if "vus_median_mxn_m2" in ref.columns:
+            coverage = _attach_catastro(df, ref)
+            report[name] = {
+                "snapshot": snapshot,
+                "rows": len(ref),
+                "coverage_qc_ok": round(coverage, 3),
             }
-        )
-        keep = ["municipio", "colonia_key", "ref_vus_median_mxn_m2", "ref_anio_construccion_median"]
-        ref_join = ref[keep].copy()
-        ref_join["_muni_key"] = ref_join["municipio"].map(nz.text_key)
-        ref_join = ref_join.drop(columns="municipio")
-        muni_key = df["municipio"].map(nz.text_key)
-        merged = df.assign(_muni_key=muni_key).merge(
-            ref_join, on=["_muni_key", "colonia_key"], how="left"
-        )
-        for col in ["ref_vus_median_mxn_m2", "ref_anio_construccion_median"]:
-            df[col] = merged[col].to_numpy()
-        unique_qc = df["duplicate_of"].isna() & df["qc_ok"]
-        coverage = (
-            df.loc[unique_qc, "ref_vus_median_mxn_m2"].notna().mean() if unique_qc.any() else 0.0
-        )
-        report[name] = {
-            "snapshot": snapshot,
-            "colonias": len(ref),
-            "coverage_qc_ok": round(float(coverage), 3),
-        }
-        log.info("referencia %s: cobertura qc_ok %.1f%%", name, 100 * coverage)
+            log.info("referencia %s (catastro): cobertura qc_ok %.1f%%", name, 100 * coverage)
+        elif "factor_a_base" in ref.columns:
+            coverage, base = _attach_shf(df, ref)
+            report[name] = {
+                "snapshot": snapshot,
+                "rows": len(ref),
+                "base_periodo": base,
+                "coverage_qc_ok": round(coverage, 3),
+            }
+            log.info(
+                "referencia %s (SHF): cobertura qc_ok %.1f%%, base %s", name, 100 * coverage, base
+            )
+        else:
+            log.warning("referencia %s: esquema no reconocido, se omite en gold", name)
     return report
 
 
