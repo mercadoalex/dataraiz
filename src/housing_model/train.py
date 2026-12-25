@@ -75,27 +75,41 @@ def run(gold_parquet: str, out_dir: str, seed: int = 42) -> dict:
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    if best == "lgbm":
-        lgbm.booster.save_model(str(out / "model_lgbm.txt"))
+    # Siempre se guardan ambos modelos, para poder comparar o cambiar sin reentrenar.
     import torch as _torch
 
+    lgbm.booster.save_model(str(out / "model_lgbm.txt"))
     _torch.save(torch_model.net.state_dict(), out / "model_torch.pt")
     joblib.dump(torch_model.pp, out / "preprocessor_torch.pkl")
 
-    report = {
+    # model_card.json: contrato entre el entrenamiento y la API. La API lee de aquí
+    # qué modelo servir, qué features espera, el target y las métricas en test.
+    model_card = {
         "model_version": __version__,
+        "trained_at": pd.Timestamp.now(tz="UTC").isoformat(),
         "gold_parquet": gold_parquet,
         "target": ds.target_col,
         "n_rows": len(ds.X),
         "features": {"numeric": ds.numeric, "categorical": ds.categorical},
+        "property_types": sorted(df["property_type"].unique().tolist()),
+        "known_colonias": sorted(df["colonia_key"].dropna().astype(str).unique().tolist())
+        if "colonia_key" in df.columns
+        else None,
+        "shf_base_periodo": (
+            str(df["ref_shf_base_periodo"].dropna().iloc[0])
+            if "ref_shf_base_periodo" in df.columns and df["ref_shf_base_periodo"].notna().any()
+            else "sin ajuste SHF"
+        ),
         "split": {"train": len(train_idx), "val": len(val_idx), "test": len(test_idx)},
         "metrics": results,
         "best_model": best,
         "lgbm_feature_importance": feature_importance(lgbm),
     }
-    (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), "utf-8")
-    log.info("artefactos y reporte en %s", out)
-    return report
+    (out / "model_card.json").write_text(
+        json.dumps(model_card, indent=2, ensure_ascii=False), "utf-8"
+    )
+    log.info("artefactos y model_card en %s", out)
+    return model_card
 
 
 def main(argv: list[str] | None = None) -> int:

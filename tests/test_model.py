@@ -36,7 +36,8 @@ def _synthetic_gold(n: int = 600, seed: int = 0) -> pd.DataFrame:
             "operation": "venta",
             "property_type": ptype,
             "municipio": muni,
-            "colonia_key": muni,  # proxy simple
+            # colonia_key normalizada, como la produce el pipeline real
+            "colonia_key": pd.Series(muni).str.upper().to_numpy(),
             "area_built_m2": area,
             "area_land_m2": np.nan,
             "bedrooms": rng.integers(1, 5, n).astype(float),

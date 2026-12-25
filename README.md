@@ -2,9 +2,9 @@
 
 Estimación de precio por m² de inmuebles en la Ciudad de México.
 
-Estado actual: **pipeline de ingesta** (bronze → silver → gold) y **entrenamiento**
-(LightGBM y PyTorch sobre gold). La API (FastAPI) y el despliegue (Docker,
-Kubernetes) van después y consumirán el modelo entrenado.
+Estado actual: **pipeline de ingesta** (bronze → silver → gold), **entrenamiento**
+(LightGBM y PyTorch sobre gold) y **API de inferencia** (FastAPI). El despliegue
+(Docker, Kubernetes) va después.
 
 ## Documentación
 
@@ -24,7 +24,7 @@ flowchart LR
     S --> G[("GOLD<br/>CDMX sin duplicados + ref_*")]
     R --> G
     G --> M["housing-train<br/>LightGBM · PyTorch"]
-    M -.-> API["API (siguiente)"]
+    M --> API["API FastAPI<br/>/predict"]
 ```
 
 ## Uso rápido
@@ -55,7 +55,23 @@ housing-train --gold data/gold/listings/version=<...>/data.parquet --out models/
 ```
 
 Entrena un baseline, LightGBM y PyTorch con embeddings; elige el mejor por MAPE
-recortado y guarda los artefactos y `report.json` en `models/`.
+recortado y guarda los artefactos y `model_card.json` en `models/`.
+
+### Servir la API
+
+```bash
+pip install -e ".[api]"      # fastapi, uvicorn
+HOUSING_MODEL_DIR=models uvicorn housing_api.app:app --host 0.0.0.0 --port 8000
+```
+
+Endpoints: `GET /health` y `POST /predict`. Una colonia desconocida no falla:
+responde con una advertencia de que la estimación se basó en la alcaldía.
+
+```bash
+curl -s localhost:8000/predict -H 'Content-Type: application/json' -d '{
+  "colonia":"Roma Norte","municipio":"Cuauhtémoc",
+  "property_type":"departamento","superficie_m2":90}'
+```
 
 ## Estructura
 
@@ -74,7 +90,11 @@ src/housing_model/                 entrenamiento sobre gold
   data.py                          población y features del modelo
   lgbm_model.py · torch_model.py   LightGBM y red con embeddings
   split.py · evaluation.py         split estratificado y métricas
+  predict.py                       carga de artefactos para inferencia
   train.py                         orquesta, compara y guarda (housing-train)
+src/housing_api/                   API de inferencia (FastAPI)
+  app.py                           endpoints /health y /predict
+  schemas.py                       peticiones y respuestas (Pydantic v2)
 examples/                          formato de ejemplo de un archivo de agencia
 orchestration/airflow/dags/        DAG de Airflow 3
 tests/

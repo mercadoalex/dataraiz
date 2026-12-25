@@ -313,3 +313,40 @@ $11,000/m²). El pipeline ya sube el umbral de venta a $8,000/m², pero la mejor
 grande vendrá de precios de cierre de agencias (datos reales) y de más volumen, no
 de afinar el modelo. PyTorch necesita más filas que las 2,000 actuales para superar
 a LightGBM.
+
+**Artefactos** (`housing-train --out models/`): `model_lgbm.txt`, `model_torch.pt`,
+`preprocessor_torch.pkl` y `model_card.json`. El `model_card` es el contrato con la
+API: dice qué modelo servir, las features, el target, los tipos y colonias conocidas
+y el trimestre base del SHF.
+
+## 12. API de inferencia
+
+`housing_api` (FastAPI) carga el `model_card`, sirve el mejor modelo y responde
+estimaciones. Corrige los problemas del `app.py` del spec original.
+
+```mermaid
+flowchart TD
+    REQ["POST /predict<br/>colonia, alcaldía, tipo, m², ..."] --> V{"Pydantic:<br/>superficie > 0, tipo válido"}
+    V -- "no" --> E422["422 con mensaje claro"]
+    V -- "sí" --> NK["normalizar colonia (colonia_key)"]
+    NK --> P["predictor (model_card):<br/>LightGBM o PyTorch"]
+    P --> R["precio/m² y total,<br/>base temporal, advertencias"]
+    ART[("models/<br/>model_card.json + artefactos")] -. "al arrancar" .-> P
+```
+
+**Qué corrige del spec original:**
+
+| Problema del spec | Solución |
+|---|---|
+| Colonia desconocida → `ValueError` → 500 | El modelo la trata como categoría nueva; responde 200 con una advertencia de que usó la alcaldía. Clave para el widget de leads. |
+| Sin validación de superficie | Pydantic exige `superficie_m2 > 0`; tipo inválido → 422 con mensaje. |
+| Modelo y rutas fijas en el código | Carga el mejor modelo desde `model_card.json`; `HOUSING_MODEL_DIR` configurable. |
+| Sin estado de salud ni versión | `/health` reporta modelo, versión y target. |
+| Devuelve solo precio/m² | Devuelve también el total y el trimestre base del precio. |
+
+Si no hay modelo en `HOUSING_MODEL_DIR`, la API arranca igual y responde 503 en
+`/health` y `/predict` hasta que haya artefactos (útil si el contenedor se despliega
+antes del primer entrenamiento).
+
+Ejemplo real (LightGBM, depto 90 m² en Roma Norte): **$49,548/m², total $4.46M**,
+referido a 2026Q3.

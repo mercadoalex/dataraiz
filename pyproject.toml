@@ -21,14 +21,15 @@ dependencies = [
 [project.optional-dependencies]
 s3 = ["s3fs>=2024.6"]
 model = ["torch>=2.2", "lightgbm>=4.3", "scikit-learn>=1.4", "joblib>=1.3"]
-dev = ["pytest>=8", "ruff>=0.6"]
+api = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
+dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27"]
 
 [project.scripts]
 housing-ingest = "housing_ingestion.cli:main"
 housing-train = "housing_model.train:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/housing_ingestion", "src/housing_model"]
+packages = ["src/housing_ingestion", "src/housing_model", "src/housing_api"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

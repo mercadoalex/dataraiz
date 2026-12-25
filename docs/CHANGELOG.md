@@ -4,6 +4,19 @@ Una entrada por PR, la más reciente arriba.
 
 ## PR #1 · Pipeline de ingesta genérico (diciembre de 2026)
 
+API de inferencia (añadido al mismo PR):
+
+- Paquete `housing_api` (FastAPI): `/health` y `/predict`, sirve el mejor modelo
+  según `model_card.json`.
+- Corrige el app.py del spec: colonia desconocida responde 200 con advertencia (no
+  500), valida superficie, expone versión y target, devuelve precio total y por m².
+- `housing_model.predict`: carga de artefactos compartida; la inferencia usa la
+  misma preparación de features que el entrenamiento.
+- `housing-train` guarda siempre ambos modelos y un `model_card.json` (contrato con
+  la API: modelo, features, tipos, colonias conocidas, trimestre base del SHF).
+- Si no hay modelo, la API arranca y responde 503 hasta que haya artefactos.
+- Dependencias en el extra `[api]`.
+
 Entrenamiento del modelo (añadido al mismo PR):
 
 - Paquete `housing_model`: entrena sobre la tabla gold, aparte de la ingesta.
