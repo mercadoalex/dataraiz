@@ -1,0 +1,50 @@
+# CDMX Housing Price Estimator
+
+Estimación de precio por m² de inmuebles en la Ciudad de México.
+
+Estado actual: **pipeline de ingesta** (bronze → silver → gold). El entrenamiento
+(`train.py`), la API (FastAPI) y el despliegue (Docker, Kubernetes) van después,
+y consumirán la tabla gold.
+
+Diseño completo: [`docs/ingestion-design.md`](docs/ingestion-design.md).
+
+## Uso rápido
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+
+# Ingesta de todas las fuentes de configs/pipeline.yaml y construcción de gold
+housing-ingest --config configs/pipeline.yaml all
+
+# Solo una fuente / solo gold
+housing-ingest ingest --source noctivel_portal_a
+housing-ingest gold
+
+pytest && ruff check .
+```
+
+Los datos se escriben en `data/` (ignorado por git). En producción:
+`HOUSING_LAKE_ROOT=s3://mi-bucket/housing` y `pip install -e ".[s3]"`.
+
+## Estructura
+
+```
+configs/pipeline.yaml              fuentes, umbrales de calidad, tipo de cambio, región
+src/housing_ingestion/
+  contract.py                      contrato canónico `listings` (Pandera)
+  sources/                         un adaptador por fuente (interfaz en base.py)
+  normalize.py                     catálogos: operación, tipo de inmueble, estados INEGI
+  quality.py                       reglas de calidad nacionales (banderas qc_*)
+  gold.py                          filtro de región, reglas regionales, duplicados entre fuentes
+  pipeline.py                      orquestación idempotente, manifiestos
+  storage.py                       lake sobre fsspec (local o S3)
+orchestration/airflow/dags/        DAG de Airflow 3
+tests/
+```
+
+## Licencia de los datos
+
+Las muestras de Noctivel solo permiten **evaluación y pruebas internas**; no se
+pueden redistribuir ni revender. Cada fila lleva `license_tag` para que ningún
+modelo entrenado con ellas se venda por error. Nunca subas `data/` al repositorio.

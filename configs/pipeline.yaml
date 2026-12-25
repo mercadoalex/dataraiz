@@ -1,0 +1,78 @@
+# Configuración del pipeline de ingesta.
+# `lake_root` se puede sobrescribir con la variable de entorno HOUSING_LAKE_ROOT
+# (por ejemplo s3://mi-bucket/housing en producción).
+lake_root: data
+
+fx:
+  # Tipo de cambio FIX de Banxico. Es un valor único para toda la corrida;
+  # el siguiente paso es usar el FIX del día de cada anuncio (serie SIE SF43718).
+  rates_to_mxn:
+    MXN: 1.0
+    USD: 19.9072
+  as_of: "2026-12-23"
+
+quality:
+  # Superficie plausible (m2). Fuera de rango se marca, no se borra.
+  area_m2_range: [15, 20000]
+  # Precio por m2 plausible en MXN a nivel nacional (renta = mensual).
+  # Solo atrapa errores de captura obvios: un terreno rural puede valer $10/m2.
+  price_m2_range_by_operation:
+    venta: [5, 1000000]
+    renta: [0.5, 10000]
+  # Recuadro de México: detecta coordenadas inválidas o de otro país.
+  bbox: {lat_min: 14.5, lat_max: 32.8, lon_min: -118.5, lon_max: -86.7}
+
+gold:
+  state_codes: ["09"]          # 09 = Ciudad de México (clave INEGI)
+  region_bbox: {lat_min: 19.04, lat_max: 19.60, lon_min: -99.37, lon_max: -98.94}
+  # Rango plausible para la región. Se fijó viendo los percentiles 1-99 de
+  # la primera corrida (venta mediana ~19,000; renta mediana ~156 MXN/m2/mes).
+  price_m2_range_by_operation:
+    venta: [3000, 400000]
+    renta: [20, 2500]
+  dedup_coord_decimals: 3      # ~110 m
+  dedup_price_rel_tolerance: 0.02
+
+# Cada fuente declara su adaptador (`kind`), su licencia y opciones propias.
+# license_tag viaja con cada fila hasta gold y el modelo.
+sources:
+  - name: noctivel_portal_a
+    kind: noctivel_portal_a
+    license_tag: noctivel-sample-evaluation-only
+    min_rows: 10000
+    options:
+      repo_id: noctivel-data/mexico-real-estate-portal-a-listings-sample
+      revision: fe8ce8d7592fbe6c3f994579a3a8fbe4449b427a
+
+  - name: noctivel_portal_b
+    kind: noctivel_portal_bcd
+    license_tag: noctivel-sample-evaluation-only
+    min_rows: 10000
+    options:
+      repo_id: noctivel-data/mexico-real-estate-portal-b-listings-sample
+      revision: 151b51f9b15b778fa5a2a5f31d980fa7452f323d
+      quality_flags: [flag_no_price, flag_price_low, flag_price_high, flag_currency_uncertain,
+                      flag_price_sources_disagree, flag_price_removed, flag_area_anomaly,
+                      flag_not_a_listing, flag_repeated_content, flag_empty_record]
+
+  - name: noctivel_portal_c
+    kind: noctivel_portal_bcd
+    license_tag: noctivel-sample-evaluation-only
+    min_rows: 10000
+    options:
+      repo_id: noctivel-data/mexico-real-estate-portal-c-listings-sample
+      revision: 5215d1864de7b5b35f984949bcb5582e1bf9e64c
+      quality_flags: [flag_no_price, flag_price_removed, flag_price_low, flag_price_high,
+                      flag_operation_price_conflict, flag_type_conflict, flag_area_anomaly,
+                      flag_development_page, flag_basic_record, flag_repeated_content]
+
+  - name: noctivel_portal_d
+    kind: noctivel_portal_bcd
+    license_tag: noctivel-sample-evaluation-only
+    min_rows: 10000
+    options:
+      repo_id: noctivel-data/mexico-real-estate-portal-d-listings-sample
+      revision: e74737f392755c94d07ee3e0f3f279bbc27d386f
+      quality_flags: [flag_no_price, flag_price_removed, flag_price_low, flag_price_high,
+                      flag_operation_price_conflict, flag_area_anomaly, flag_area_truncated,
+                      flag_price_in_dollars, flag_repeated_content]
