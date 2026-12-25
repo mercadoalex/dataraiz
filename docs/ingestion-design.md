@@ -9,6 +9,8 @@ debe requerir un adaptador y una entrada en el YAML, sin tocar el resto.
 
 ## Capas
 
+Diagramas detallados en [`architecture.md`](architecture.md).
+
 ```
  Fuente ──extract──▶ BRONZE ──transform──▶ SILVER ──unificar──▶ GOLD ──▶ train.py
  (HF, CRM,          archivos originales    contrato canónico     región CDMX,

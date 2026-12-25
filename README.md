@@ -6,7 +6,21 @@ Estado actual: **pipeline de ingesta** (bronze → silver → gold). El entrenam
 (`train.py`), la API (FastAPI) y el despliegue (Docker, Kubernetes) van después,
 y consumirán la tabla gold.
 
-Diseño completo: [`docs/ingestion-design.md`](docs/ingestion-design.md).
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| [`docs/architecture.md`](docs/architecture.md) | Diagramas: vista general, una corrida paso a paso, reglas de calidad, DAG, módulos |
+| [`docs/ingestion-design.md`](docs/ingestion-design.md) | Decisiones de diseño, contrato de datos, reglas, limitaciones |
+| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | Qué cambió en cada PR |
+
+```mermaid
+flowchart LR
+    F["Fuentes"] --> B[("BRONZE<br/>originales")]
+    B --> S[("SILVER<br/>contrato común")]
+    S --> G[("GOLD<br/>CDMX sin duplicados")]
+    G -.-> T["train.py"]
+```
 
 ## Uso rápido
 
