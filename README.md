@@ -16,9 +16,12 @@ y consumirán la tabla gold.
 
 ```mermaid
 flowchart LR
-    F["Fuentes"] --> B[("BRONZE<br/>originales")]
+    F["Fuentes de anuncios"] --> B[("BRONZE")]
+    C["Catastro (referencia)"] --> B
     B --> S[("SILVER<br/>contrato común")]
-    S --> G[("GOLD<br/>CDMX sin duplicados")]
+    B --> R[("REFERENCE<br/>por colonia")]
+    S --> G[("GOLD<br/>CDMX sin duplicados + ref_*")]
+    R --> G
     G -.-> T["train.py"]
 ```
 
@@ -31,8 +34,9 @@ pip install -e ".[dev]"
 # Ingesta de todas las fuentes de configs/pipeline.yaml y construcción de gold
 housing-ingest --config configs/pipeline.yaml all
 
-# Solo una fuente / solo gold
+# Solo una fuente / solo una referencia / solo gold
 housing-ingest ingest --source noctivel_portal_a
+housing-ingest reference --source catastro_cdmx
 housing-ingest gold
 
 pytest && ruff check .
@@ -47,15 +51,20 @@ Los datos se escriben en `data/` (ignorado por git). En producción:
 configs/pipeline.yaml              fuentes, umbrales de calidad, tipo de cambio, región
 src/housing_ingestion/
   contract.py                      contrato canónico `listings` (Pandera)
-  sources/                         un adaptador por fuente (interfaz en base.py)
-  normalize.py                     catálogos: operación, tipo de inmueble, estados INEGI
+  sources/                         un adaptador por fuente de anuncios (interfaz en base.py)
+  reference/                       fuentes de referencia (catastro); tablas por colonia
+  normalize.py                     catálogos: operación, tipo, estados INEGI, clave de colonia
   quality.py                       reglas de calidad nacionales (banderas qc_*)
   gold.py                          filtro de región, reglas regionales, duplicados entre fuentes
-  pipeline.py                      orquestación idempotente, manifiestos
+  pipeline.py                      orquestación idempotente, manifiestos, unión de referencias
   storage.py                       lake sobre fsspec (local o S3)
 orchestration/airflow/dags/        DAG de Airflow 3
 tests/
 ```
+
+Fuentes de **anuncios** (con precio) y de **referencia** (contexto por colonia, como
+el catastro) se configuran por separado en el YAML. Las de referencia no traen
+precios; gold las une a los anuncios y agrega columnas `ref_*`.
 
 ## Licencia de los datos
 

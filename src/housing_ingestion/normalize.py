@@ -105,6 +105,62 @@ def state_code_from_name(series: pd.Series) -> pd.Series:
     return series.map(text_key).map(STATE_CODES).astype("str")
 
 
+# Abreviaturas que aparecen en los nombres de colonia del catastro de CDMX.
+# Se reemplazan como palabra completa sobre el texto ya normalizado (mayúsculas,
+# sin acentos). Objetivo: que "AMPL. CHAP POLANCO" y "AMPLIACION CHAPULTEPEC
+# POLANCO" caigan en la misma clave.
+_COLONIA_ABBREV: dict[str, str] = {
+    "AMPL": "AMPLIACION",
+    "AMPLI": "AMPLIACION",
+    "AMP": "AMPLIACION",
+    "CHAP": "CHAPULTEPEC",
+    "COL": "COLONIA",
+    "FRACC": "FRACCIONAMIENTO",
+    "FRAC": "FRACCIONAMIENTO",
+    "SECC": "SECCION",
+    "SEC": "SECCION",
+    "CDA": "CERRADA",
+    "PBO": "PUEBLO",
+    "PBLO": "PUEBLO",
+    "Bo": "BARRIO",
+    "STA": "SANTA",
+    "STO": "SANTO",
+    "SN": "SAN",
+    "U": "UNIDAD",
+    "U.H": "UNIDAD HABITACIONAL",
+    "UH": "UNIDAD HABITACIONAL",
+    "PRol": "PROLONGACION",
+    "PROL": "PROLONGACION",
+    "1A": "PRIMERA",
+    "2A": "SEGUNDA",
+    "3A": "TERCERA",
+    "1RA": "PRIMERA",
+    "2DA": "SEGUNDA",
+    "3RA": "TERCERA",
+}
+_ABBREV_UPPER = {k.upper(): v for k, v in _COLONIA_ABBREV.items()}
+
+
+def colonia_key(value: object) -> str | None:
+    """Clave de colonia robusta a abreviaturas y puntuación.
+
+    Normaliza (mayúsculas, sin acentos), quita puntos y comas, expande las
+    abreviaturas comunes del catastro y colapsa espacios. No resuelve errores de
+    dedo ni nombres que de plano difieren; para eso se cruza por código postal o
+    coordenadas en una etapa posterior.
+    """
+    key = text_key(value)
+    if key is None:
+        return None
+    key = re.sub(r"[.,]", " ", key)
+    tokens = [_ABBREV_UPPER.get(tok, tok) for tok in key.split()]
+    return re.sub(r"\s+", " ", " ".join(tokens)).strip() or None
+
+
+def colonia_key_series(series: pd.Series) -> pd.Series:
+    return series.map(colonia_key).astype("str")
+
+
 def clean_str(series: pd.Series) -> pd.Series:
     """Convierte a texto, recorta espacios y pasa cadenas vacías a nulo."""
     out = series.astype("str").str.strip()

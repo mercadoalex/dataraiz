@@ -54,6 +54,22 @@ class Lake:
     def gold_dir(self, version: str) -> str:
         return self._join("gold", "listings", f"version={version}")
 
+    def reference_dir(self, name: str, snapshot: str) -> str:
+        return self._join("reference", name, f"snapshot={snapshot}")
+
+    def latest_reference_snapshot(self, name: str) -> str | None:
+        base = self._join("reference", name)
+        if not self.exists(base):
+            return None
+        candidates = []
+        for entry in self.fs.ls(base, detail=False):
+            manifest = f"{entry}/_manifest.json"
+            if self.exists(manifest):
+                candidates.append(self.read_json(manifest))
+        if not candidates:
+            return None
+        return max(candidates, key=lambda m: m["written_at"])["snapshot_id"]
+
     # --- utilidades --------------------------------------------------------
     def exists(self, path: str) -> bool:
         return self.fs.exists(path)

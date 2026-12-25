@@ -136,9 +136,34 @@ departamento $48,892/m².
 El portal C tiene la peor tasa de `qc_ok` (31%) porque a 9,010 de sus filas les
 falta la superficie.
 
+## Fuentes de referencia (capa `reference`)
+
+Las fuentes de referencia no traen precios de mercado: aportan contexto por colonia
+que el modelo usa como variables y que cubre colonias sin anuncios. Van en
+`src/housing_ingestion/reference/`, con su propia interfaz (`ReferenceSource`) y su
+propio esquema, separado del contrato `listings`. Gold las une al final por
+`(alcaldía, colonia)` y agrega columnas `ref_*`; no bloquean gold si faltan.
+
+### Catastro CDMX 2021
+
+| Tema | Decisión | Por qué |
+|---|---|---|
+| Fuente | Copia en Zenodo (`10.5281/zenodo.22738799`), CC-BY 4.0 | El SIGCDMX oficial no responde desde fuera de México y su licencia hay que confirmarla; la copia CC-BY permite uso comercial citando la fuente. **Antes de producción, validar las condiciones del SIGCDMX oficial.** |
+| Granularidad de salida | Una fila por (alcaldía, colonia), no por predio | La tabla por colonia es chica, se une fácil y no arrastra direcciones (dato personal). |
+| Clave de unión | `(alcaldía, colonia_key)` | La misma colonia existe en varias alcaldías (p. ej. "XALTOCAN"). `colonia_key` expande abreviaturas del catastro ("AMPL." → "AMPLIACION"). |
+| Qué aporta | Valor **del suelo** por m², año de construcción, superficies | Esta copia no trae uso ni clase de construcción, así que no se puede calcular valor del inmueble, solo del suelo. |
+
+Medido contra la primera corrida: **2.3M predios → ~26,000 (alcaldía, colonia)**.
+El valor de suelo cubre el **91%** de las ventas limpias y correlaciona **0.42** con
+el precio por m² de los departamentos. Útil como variable, no como valuación.
+
+**Limpieza antes de agregar:** se descartan valores de suelo fuera de 50–200,000
+MXN/m²; año fuera de 1900–2024 y superficies no positivas pasan a nulo.
+
 ## Siguientes pasos
 
 1. **Tipo de cambio por fecha**: usar el FIX de Banxico del día de cada anuncio (serie SIE SF43718) en vez de un valor único.
-2. **Fuentes de enriquecimiento**: catastro del SIGCDMX, valores unitarios de suelo e Índice SHF. Son tablas de referencia que se unen por colonia o coordenadas en una capa `features`, no anuncios.
-3. **Conector genérico de archivos** para exportaciones de CRM de agencias, con el mapeo de columnas en YAML.
-4. **Infraestructura**: bucket S3 con versionado, MWAA o Airflow en EKS, alertas cuando falle una corrida o caiga el volumen.
+2. **Más referencia**: Índice SHF (actualizar precios viejos a hoy) e INEGI (cercanía a metro, nivel socioeconómico por manzana). Mismo patrón que el catastro.
+3. **Unión por coordenadas**: para anuncios cuya colonia no cruza por nombre, caer al predio catastral más cercano por lat/lon.
+4. **Conector genérico de archivos** para exportaciones de CRM de agencias, con el mapeo de columnas en YAML. Es la vía a datos propios con precios de cierre.
+5. **Infraestructura**: bucket S3 con versionado, MWAA o Airflow en EKS, alertas cuando falle una corrida o caiga el volumen.

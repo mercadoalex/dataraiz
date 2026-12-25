@@ -23,10 +23,15 @@ flowchart LR
         A_FUT["Nueva subclase de Source"]
     end
 
+    subgraph REF_S["Referencia · reference/"]
+        R_CAT["CatastroZenodo<br/>catastro CDMX 2021"]
+    end
+
     subgraph LAKE["Data lake · disco local o S3"]
         BR[("BRONZE<br/>archivos originales<br/>+ sha256")]
         SI[("SILVER<br/>contrato listings v1.0<br/>una partición por fuente")]
-        GO[("GOLD<br/>solo CDMX, todas las fuentes<br/>duplicados marcados")]
+        REF[("REFERENCE<br/>tabla por colonia<br/>valor de suelo, antigüedad")]
+        GO[("GOLD<br/>solo CDMX, todas las fuentes<br/>duplicados marcados + ref_*")]
     end
 
     TR["train.py<br/>(siguiente etapa)"]
@@ -37,8 +42,11 @@ flowchart LR
     A_A -- "extract" --> BR
     A_BCD -- "extract" --> BR
     A_FUT -.-> BR
+    R_CAT -- "extract" --> BR
     BR -- "transform + calidad nacional<br/>+ validación Pandera" --> SI
+    BR -- "agregar por colonia" --> REF
     SI -- "filtro región + calidad CDMX<br/>+ duplicados entre fuentes" --> GO
+    REF -- "unir por (alcaldía, colonia)" --> GO
     GO -. "duplicate_of vacío y qc_ok" .-> TR
 ```
 
@@ -132,14 +140,16 @@ flowchart LR
 flowchart TD
     CLI["cli.py<br/>housing-ingest"] --> PIPE
     DAG["DAG de Airflow"] --> PIPE
-    PIPE["pipeline.py<br/>ingest_source · build_gold"]
+    PIPE["pipeline.py<br/>ingest_source · ingest_reference · build_gold"]
     PIPE --> CONF["config.py<br/>lee el YAML"]
     PIPE --> SRC["sources/<br/>base.py · noctivel.py"]
+    PIPE --> REF["reference/<br/>base.py · catastro.py"]
     PIPE --> QUAL["quality.py"]
     PIPE --> GOLD["gold.py"]
     PIPE --> CON["contract.py<br/>esquema Pandera"]
     PIPE --> STO["storage.py<br/>fsspec: local o S3"]
     SRC --> NORM["normalize.py<br/>catálogos y limpieza"]
+    REF --> NORM
     SRC --> CON
     GOLD --> QUAL
 ```
@@ -166,9 +176,38 @@ data/
 ├── silver/listings/source={fuente}/snapshot={id}/
 │   ├── data.parquet            contrato listings v1.0
 │   └── _manifest.json          conteos, banderas, tipo de cambio, licencia
+├── reference/{fuente}/snapshot={id}/
+│   ├── data.parquet            una fila por (alcaldía, colonia)
+│   └── _manifest.json          filas, licencia, snapshot
 └── gold/listings/
     ├── version={run_id}/
-    │   ├── data.parquet
-    │   └── _manifest.json      snapshots usados de cada fuente
+    │   ├── data.parquet        anuncios + columnas ref_* del catastro
+    │   └── _manifest.json      snapshots usados y cobertura de referencias
     └── _LATEST                 versión vigente
 ```
+
+## 8. Capa de referencia: catastro
+
+El catastro no trae precios de mercado. Aporta contexto por colonia que el modelo
+usa como variables y que cubre colonias donde no hay anuncios. El flujo va aparte
+de los anuncios y se une al final.
+
+```mermaid
+flowchart TD
+    Z["Zenodo: 16 CSV por alcaldía<br/>~2.3M predios · CC-BY 4.0"] --> E["extract a bronze"]
+    E --> CL["limpiar: rango de valor de suelo,<br/>año, superficie<br/>normalizar colonia (abreviaturas)"]
+    CL --> AG["agrupar por (alcaldía, colonia)<br/>mediana de valor de suelo,<br/>año, superficie · n_predios"]
+    AG --> V{"¿Cumple el esquema<br/>de referencia?"}
+    V -- "No" --> STOP(["error, no se escribe"])
+    V -- "Sí" --> W[("REFERENCE<br/>~26,000 colonias")]
+    W -- "unir a gold por<br/>(alcaldía, colonia)" --> G[("GOLD<br/>+ ref_vus_median_mxn_m2<br/>+ ref_anio_construccion_median")]
+```
+
+- **Clave de unión:** `(alcaldía, colonia_key)`. `colonia_key` normaliza mayúsculas,
+  acentos y abreviaturas, así "AMPL. CHAP POLANCO" y "Ampliación Chapultepec Polanco"
+  caen en la misma clave. Cubre el 91% de las ventas limpias.
+- **Lo que aporta esta copia:** valor **del suelo** por colonia, no del inmueble
+  (no trae uso ni clase de construcción). Correlaciona 0.42 con el precio por m² de
+  los departamentos, suficiente para ser una variable útil.
+- **No bloquea gold:** si no hay referencia en el lake, gold se construye igual, sin
+  las columnas `ref_*`.

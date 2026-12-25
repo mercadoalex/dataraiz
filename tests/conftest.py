@@ -65,8 +65,11 @@ class FakeSource(Source):
                 "latitude": nz.to_float(raw["lat"]),
                 "longitude": nz.to_float(raw["lon"]),
                 "state_code": nz.state_code_from_name(raw["estado"]),
+                "municipio": nz.clean_str(raw["municipio"])
+                if "municipio" in raw.columns
+                else pd.Series(pd.NA, index=raw.index, dtype="str"),
                 "colonia": colonia,
-                "colonia_key": colonia.map(nz.text_key).astype("str"),
+                "colonia_key": nz.colonia_key_series(colonia),
                 "collected_at": nz.to_utc(raw["fecha"]),
             }
         )

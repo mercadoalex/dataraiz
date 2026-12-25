@@ -114,6 +114,100 @@ def ingest_source(
     return summary
 
 
+def _attach_references(lake: Lake, cfg: PipelineConfig, df: pd.DataFrame) -> dict[str, Any]:
+    """Une al vuelo las tablas de referencia disponibles en el lake.
+
+    Por ahora solo catastro: agrega columnas `ref_*` por (municipio, colonia) y
+    reporta la cobertura. No bloquea gold: si no hay referencia, no agrega nada.
+    """
+    from housing_ingestion import normalize as nz
+
+    report: dict[str, Any] = {}
+    for name in cfg.reference_sources:
+        snapshot = lake.latest_reference_snapshot(name)
+        if snapshot is None:
+            continue
+        ref = lake.read_parquet(f"{lake.reference_dir(name, snapshot)}/data.parquet")
+        ref = ref.rename(
+            columns={
+                "vus_median_mxn_m2": "ref_vus_median_mxn_m2",
+                "anio_construccion_median": "ref_anio_construccion_median",
+            }
+        )
+        keep = ["municipio", "colonia_key", "ref_vus_median_mxn_m2", "ref_anio_construccion_median"]
+        ref_join = ref[keep].copy()
+        ref_join["_muni_key"] = ref_join["municipio"].map(nz.text_key)
+        ref_join = ref_join.drop(columns="municipio")
+        muni_key = df["municipio"].map(nz.text_key)
+        merged = df.assign(_muni_key=muni_key).merge(
+            ref_join, on=["_muni_key", "colonia_key"], how="left"
+        )
+        for col in ["ref_vus_median_mxn_m2", "ref_anio_construccion_median"]:
+            df[col] = merged[col].to_numpy()
+        unique_qc = df["duplicate_of"].isna() & df["qc_ok"]
+        coverage = (
+            df.loc[unique_qc, "ref_vus_median_mxn_m2"].notna().mean() if unique_qc.any() else 0.0
+        )
+        report[name] = {
+            "snapshot": snapshot,
+            "colonias": len(ref),
+            "coverage_qc_ok": round(float(coverage), 3),
+        }
+        log.info("referencia %s: cobertura qc_ok %.1f%%", name, 100 * coverage)
+    return report
+
+
+def ingest_reference(
+    cfg: PipelineConfig, name: str, run_id: str, force_extract: bool = False
+) -> dict[str, Any]:
+    """Descarga una fuente de referencia y escribe su tabla agregada por colonia."""
+    from housing_ingestion.reference import build_reference_source
+
+    if name not in cfg.reference_sources:
+        raise KeyError(f"Referencia '{name}' no está habilitada en la configuración")
+    lake = Lake(cfg.lake_root)
+    source = build_reference_source(cfg.reference_sources[name])
+    snapshot = source.snapshot_id()
+    bronze_dir = lake.bronze_dir(name, snapshot)
+    bronze_manifest = f"{bronze_dir}/_manifest.json"
+
+    if lake.exists(bronze_manifest) and not force_extract:
+        raw_paths = lake.read_json(bronze_manifest)["data_files"]
+        log.info("%s: bronze %s ya existe, se reutiliza", name, snapshot)
+    else:
+        raw_paths = source.extract(lake, bronze_dir)
+        lake.write_json(
+            bronze_manifest,
+            {
+                "source": name,
+                "kind": source.kind,
+                "snapshot_id": snapshot,
+                "data_files": raw_paths,
+                "sha256": {p: sha256_file(lake.fs, p) for p in raw_paths},
+                "extracted_at": datetime.now(UTC).isoformat(),
+                "run_id": run_id,
+            },
+        )
+
+    ref = source.build(lake, raw_paths)
+    out_dir = lake.reference_dir(name, snapshot)
+    path = lake.write_parquet(ref, out_dir)
+    summary = {
+        "source": name,
+        "snapshot_id": snapshot,
+        "schema_version": ref["schema_version"].iloc[0] if len(ref) else None,
+        "pipeline_version": __version__,
+        "run_id": run_id,
+        "rows": len(ref),
+        "license_tag": cfg.reference_sources[name].license_tag,
+        "path": path,
+        "written_at": datetime.now(UTC).isoformat(),
+    }
+    lake.write_json(f"{out_dir}/_manifest.json", summary)
+    log.info("%s: %d colonias en referencia", name, len(ref))
+    return summary
+
+
 def build_gold(cfg: PipelineConfig, run_id: str) -> dict[str, Any]:
     lake = Lake(cfg.lake_root)
     frames, inputs = [], {}
@@ -128,6 +222,7 @@ def build_gold(cfg: PipelineConfig, run_id: str) -> dict[str, Any]:
         raise RuntimeError("No hay ninguna fuente en silver; ejecuta la ingesta primero")
 
     df = build_gold_frame(frames, cfg.gold)
+    references = _attach_references(lake, cfg, df)
     out_dir = lake.gold_dir(run_id)
     path = lake.write_parquet(df, out_dir)
     unique = df["duplicate_of"].isna()
@@ -142,6 +237,7 @@ def build_gold(cfg: PipelineConfig, run_id: str) -> dict[str, Any]:
         "rows_by_source": df["source"].value_counts().to_dict(),
         "rows_by_operation": df.loc[unique, "operation"].value_counts().to_dict(),
         "license_tags": sorted(df["license_tag"].unique().tolist()),
+        "references": references,
         "path": path,
         "written_at": datetime.now(UTC).isoformat(),
     }
@@ -156,4 +252,12 @@ def run_all(
 ) -> dict[str, Any]:
     run_id = run_id or new_run_id()
     sources = [ingest_source(cfg, name, run_id, force_extract) for name in cfg.sources]
-    return {"run_id": run_id, "sources": sources, "gold": build_gold(cfg, run_id)}
+    references = [
+        ingest_reference(cfg, name, run_id, force_extract) for name in cfg.reference_sources
+    ]
+    return {
+        "run_id": run_id,
+        "sources": sources,
+        "references": references,
+        "gold": build_gold(cfg, run_id),
+    }

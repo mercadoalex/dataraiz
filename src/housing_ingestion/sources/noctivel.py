@@ -105,7 +105,7 @@ class NoctivelPortalA(_HuggingFaceDatasetSource):
                     nz.clean_str(raw["location_city"])
                 ),
                 "colonia": colonia,
-                "colonia_key": colonia.map(nz.text_key).astype("str"),
+                "colonia_key": nz.colonia_key_series(colonia),
                 "first_seen_at": nz.to_utc(raw["first_date_online"]),
                 "collected_at": nz.to_utc(raw["collected_at"]),
                 "source_quality_ok": (quality == 1).astype("boolean").mask(quality.isna()),
@@ -175,7 +175,7 @@ class NoctivelPortalBCD(_HuggingFaceDatasetSource):
                     nz.clean_str(col("location_municipality_by_point"))
                 ),
                 "colonia": colonia,
-                "colonia_key": colonia.map(nz.text_key).astype("str"),
+                "colonia_key": nz.colonia_key_series(colonia),
                 "postal_code": nz.clean_code(col("location_postal_code"), 5),
                 "first_seen_at": nz.to_utc(col("first_collected_at")),
                 "collected_at": nz.to_utc(col("collected_at")),

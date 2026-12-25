@@ -43,6 +43,7 @@ class PipelineConfig:
     gold: GoldConfig
     sources: dict[str, SourceConfig] = field(default_factory=dict)
     min_rows: dict[str, int] = field(default_factory=dict)
+    reference_sources: dict[str, SourceConfig] = field(default_factory=dict)
 
 
 def _gold_config(raw: dict) -> GoldConfig:
@@ -68,6 +69,16 @@ def load_config(path: str | Path) -> PipelineConfig:
             options=item.get("options", {}),
         )
         min_rows[item["name"]] = int(item.get("min_rows", 1))
+    reference_sources: dict[str, SourceConfig] = {}
+    for item in raw.get("reference_sources", []):
+        if not item.get("enabled", True):
+            continue
+        reference_sources[item["name"]] = SourceConfig(
+            name=item["name"],
+            kind=item["kind"],
+            license_tag=item["license_tag"],
+            options=item.get("options", {}),
+        )
     return PipelineConfig(
         lake_root=lake_root,
         fx=FxConfig(
@@ -84,4 +95,5 @@ def load_config(path: str | Path) -> PipelineConfig:
         gold=_gold_config(raw["gold"]),
         sources=sources,
         min_rows=min_rows,
+        reference_sources=reference_sources,
     )

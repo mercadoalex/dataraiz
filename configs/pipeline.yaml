@@ -76,3 +76,16 @@ sources:
       quality_flags: [flag_no_price, flag_price_removed, flag_price_low, flag_price_high,
                       flag_operation_price_conflict, flag_area_anomaly, flag_area_truncated,
                       flag_price_in_dollars, flag_repeated_content]
+
+# Fuentes de referencia: no traen precios de mercado, aportan contexto por colonia.
+# Gold las une a los anuncios por (alcaldía, colonia) y agrega columnas ref_*.
+reference_sources:
+  - name: catastro_cdmx
+    kind: catastro_zenodo
+    # Catastro público CDMX 2021 (Sec. de Admin. y Finanzas). Copia en Zenodo,
+    # CC-BY 4.0: uso comercial permitido citando la fuente.
+    license_tag: cc-by-4.0-catastro-cdmx-2021
+    options:
+      record_id: "22738799"
+      # Confirmar condiciones del SIGCDMX oficial antes de producción.
+      source_note: "https://doi.org/10.5281/zenodo.22738799"
