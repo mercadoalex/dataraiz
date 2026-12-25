@@ -1,0 +1,12 @@
+# Datos: nunca al repositorio (licencias de las fuentes lo prohíben)
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
